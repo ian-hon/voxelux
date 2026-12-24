@@ -6,3 +6,4 @@ edition = "2024"
 [dependencies]
 bevy_math.workspace = true
 voxel = { path = "../voxel" }
+helper = { path = "../helper" }

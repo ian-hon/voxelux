@@ -1,6 +1,6 @@
 use bevy_math::IVec3;
 
-use crate::helper::pos_to_index;
+use helper::index::pos_to_index;
 use voxel::Voxel;
 use voxel::material::MaterialId;
 
