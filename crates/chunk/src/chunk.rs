@@ -1,7 +1,8 @@
 use bevy_math::IVec3;
-use voxel::{self, voxel::{DEFAULT_VOXEL_RAW, DEFAULT_VOXEL}};
+
+use crate::helper::pos_to_index;
 use voxel::Voxel;
-use crate::helper::{index_to_pos, pos_to_index};
+use voxel::material::MaterialId;
 
 pub const SUBCHUNK_SIZE: usize = 4; // how many voxels in one subchunk
 const SUBCHUNK_PER_AXIS: usize = 8; // how many subchunks in each direction
@@ -39,10 +40,10 @@ impl From<usize> for ChunkId {
 // world -> chunk -> subchunk -> voxel
 pub struct Chunk {
     position: IVec3, // chunk position, not world position
-    
+
     // indices stores which subchunk points to which slot
     // default subchunks (pure air) are u16::MAX
-    // 
+    //
     // the highest number for the values inside indices is
     // SUBCHUNK_TOTAL - 1 so u16 is fine for it
     //
@@ -54,18 +55,26 @@ pub struct Chunk {
 }
 
 impl Chunk {
+    pub fn is_uniform(index: u16) -> bool {
+        index >= (SUBCHUNK_TOTAL as u16)
+    }
+
+    pub fn get_uniform_material(index: u16) -> MaterialId {
+        MaterialId(u16::MAX - index)
+    }
+
     pub fn defrag(&mut self) {
         // TODO: defrag or re-assign structures or other references
-        
+
         // rebuilds the indices and voxels
-        // 
+        //
         // sometimes allocated subchunks become pure air,
         // but theyre still allocated inside `voxels`, and
         // indices still point to their slot
         //
         // so we can defrag and rebuild to save more memory
 
-        let mut new_indices = [u16::MAX; SUBCHUNK_TOTAL];
+        let mut new_indices = self.indices.clone();
         let mut new_voxels = vec![];
 
         let mut current_slot = 0;
@@ -74,24 +83,34 @@ impl Chunk {
             // then if default is always 0, can we just get running sum?
 
             let slot = self.indices[i];
-            if slot == u16::MAX {
+            if Self::is_uniform(slot) {
                 continue;
             }
 
-            let mut matches_default = true;
             let starting = slot as usize * SUBCHUNK_VOLUME;
-            'inner: for v in 0..SUBCHUNK_VOLUME {
-                if self.voxels[starting + v].0 ^ DEFAULT_VOXEL_RAW != 0 {
-                    matches_default = false;
-                    break 'inner;
+            let target_default = self.voxels[starting];
+            let mut matches_default = true;
+
+            if target_default.state() == 0 {
+                'inner: for v in 1..SUBCHUNK_VOLUME {
+                    if self.voxels[starting + v].0 ^ target_default.0 != 0 {
+                        matches_default = false;
+                        break 'inner;
+                    }
                 }
+            } else {
+                matches_default = false;
             }
 
             if !matches_default {
                 // TODO: optimise lol
-                new_voxels.append(&mut (self.voxels).clone()[starting..(starting + SUBCHUNK_VOLUME)].to_vec());
+                new_voxels.append(
+                    &mut (self.voxels).clone()[starting..(starting + SUBCHUNK_VOLUME)].to_vec(),
+                );
                 new_indices[i] = current_slot;
                 current_slot += 1;
+            } else {
+                new_indices[i] = u16::MAX - target_default.material_id().0;
             }
         }
 
@@ -109,8 +128,8 @@ impl Chunk {
         let subchunk_index = pos_to_index(subchunk_pos, SUBCHUNK_PER_AXIS as i32);
 
         let slot = self.indices[subchunk_index];
-        if slot.eq(&u16::MAX) {
-            return DEFAULT_VOXEL;
+        if Self::is_uniform(slot) {
+            return Self::get_uniform_material(slot).into();
         }
 
         let local_index = pos_to_index(local_pos, SUBCHUNK_SIZE as i32);
@@ -123,12 +142,15 @@ impl Chunk {
         let subchunk_index = pos_to_index(subchunk_pos, SUBCHUNK_PER_AXIS as i32);
 
         let mut slot = self.indices[subchunk_index];
-        if slot.eq(&u16::MAX) {
+        if Self::is_uniform(slot) {
+            let mat = Self::get_uniform_material(slot).into();
             // it doesnt have a voxels record yet, need to add it
             slot = (self.voxels.len() / SUBCHUNK_VOLUME) as u16;
 
+            // on the off chance that it happens, should we check if the set block is the same?
+
             self.indices[subchunk_index] = slot;
-            self.voxels.append(&mut vec![DEFAULT_VOXEL; SUBCHUNK_VOLUME]);
+            self.voxels.append(&mut vec![mat; SUBCHUNK_VOLUME]);
         }
         // already have, so just use that
 

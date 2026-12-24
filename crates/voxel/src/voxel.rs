@@ -42,3 +42,10 @@ impl From<u32> for Voxel {
         Voxel(value)
     }
 }
+
+impl From<MaterialId> for Voxel {
+    fn from(value: MaterialId) -> Self {
+        // only returns voxel without state, only material_id
+        Voxel((value.0 as u32) << 16)
+    }
+}
