@@ -1,16 +1,23 @@
 [package]
 name = "voxelux"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 
-# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+[workspace]
+members = ["crates/*"]
+
+[workspace.dependencies]
+bevy = "0.20.1"
+bevy_ecs = "0.20.1"
+bevy_math = "0.20.1"
 
 [dependencies]
-bevy = "0.13.2"
-bevy-inspector-egui = "0.24.0"
-bevy_rapier3d = "0.26.0"
-rand = "0.8.5"
-strum = "0.26.2"
+bevy.workspace = true
+bevy_ecs.workspace = true
+bevy_math.workspace = true
+voxel = { path = "crates/voxel" }
+chunk = { path = "crates/chunk" }
+item = { path = "crates/item" }
 
 [profile.dev]
 opt-level = 1
